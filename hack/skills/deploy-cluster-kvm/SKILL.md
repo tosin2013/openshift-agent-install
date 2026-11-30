@@ -289,3 +289,223 @@ This removes VMs, disks, and DNS entries.
 - `hack/configure-dnsmasq-entries.sh` - DNS entry management
 - `hack/verify-dns-resolution.sh` - DNS verification
 - `e2e-tests/validate_env.sh` - Environment validation
+
+## Lessons Learned (IBM Cloud KVM / OCP 5.0 CNV — 2026-11-25)
+
+### etcd High Read Latency on qcow2 Disks
+
+**Symptom**: etcd alert fires shortly after install:
+```
+etcd cluster "etcd": 99th percentile of gRPC read requests is 4.18s on etcd instance 192.168.50.22:9979
+```
+
+**Root cause**: VM disks (`/dev/vda`) default to 4MB read-ahead (`/sys/block/vda/queue/read_ahead_kb = 4096`). etcd does many small random reads — 4MB prefetch per read causes massive I/O amplification and latency spikes on qcow2-backed disks.
+
+**Immediate fix** (live, no reboot):
+```bash
+for ip in <ctlplane-0-ip> <ctlplane-1-ip> <ctlplane-2-ip>; do
+    ssh -i ~/generated_assets/<cluster>/ssh_key core@$ip \
+      "sudo sh -c 'echo 0 > /sys/block/vda/queue/read_ahead_kb'"
+done
+```
+
+**Permanent fix** — apply after install completes:
+```bash
+./hack/tune-etcd-kvm.sh   # applies MachineConfig to all master nodes
+```
+
+Or manually:
+```bash
+cat <<'YAML' | oc apply -f -
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  name: 98-etcd-disk-tuning-master
+  labels:
+    machineconfiguration.openshift.io/role: master
+spec:
+  config:
+    ignition:
+      version: 3.4.0
+    systemd:
+      units:
+        - name: etcd-disk-tuning.service
+          enabled: true
+          contents: |
+            [Unit]
+            Description=Tune disk read-ahead for etcd performance
+            After=local-fs.target
+            Before=etcd.service
+            [Service]
+            Type=oneshot
+            RemainAfterExit=yes
+            ExecStart=/bin/sh -c 'echo 0 > /sys/block/vda/queue/read_ahead_kb'
+            [Install]
+            WantedBy=multi-user.target
+YAML
+```
+
+**Applies to**: KVM/qcow2 deployments only. Not needed on bare metal (NVMe/SAS drives manage read-ahead natively).
+
+**Verification**:
+```bash
+# Wait ~5 min then check etcd logs for slow request warnings
+oc -n openshift-etcd logs etcd-<ctlplane-node> -c etcd --tail=30 | grep -i "slow\|latency"
+```
+
+## Lessons Learned — MachineConfig & Cert Rotation Best Practices (2026-11-26)
+
+### The Problem We Hit
+
+Applying Let's Encrypt API server cert + etcd MachineConfig in the same window triggered **3 separate rolling update passes** through all 3 control plane nodes, causing 3+ hours of operator churn, worker CNI disruption, and repeated API server outages.
+
+### Root Causes (confirmed vs Red Hat docs)
+
+**1. Applying MachineConfig mid-rollout creates a new rendered config and a new rollout pass**
+
+Each `oc apply -f mc.yaml` while a rollout is in progress generates a new `rendered-master-*` config and starts another full 3-node rolling update. We did this twice (systemd → udev fix) = 3 total passes.
+
+**Fix: Pause the MCP before applying MachineConfigs:**
+```bash
+# Pause master MCP
+oc patch mcp/master --patch '{"spec":{"paused":true}}' --type=merge
+
+# Apply ALL your MachineConfig changes here (get them right first!)
+oc apply -f etcd-tuning-mc.yaml
+# ... any other MCs ...
+
+# Unpause — ONE rollout pass for everything
+oc patch mcp/master --patch '{"spec":{"paused":false}}' --type=merge
+oc get mcp master -w   # watch until UPDATED=True
+```
+
+⚠️ **Never leave MCPs paused during CA cert rotation** — MCO cannot push new certs to paused nodes.
+
+**2. Adding API server cert for the first time triggers a full kube-apiserver rolling update (~45-90 min per 3-node CP)**
+
+The Red Hat docs distinction:
+| Action | kube-apiserver rollout? | Time |
+|---|---|---|
+| Adding a custom named cert (first time) | ✅ YES | 45-90 min |
+| Renewing an existing named cert | ❌ NO (hot-reload) | Seconds |
+
+**Fix: Apply the API cert change in a separate window from MachineConfig changes.** Never combine them. Wait for `oc get co kube-apiserver` to show `PROGRESSING=False` before applying anything else.
+
+**3. maxUnavailable on master MCP is not adjustable**
+
+Red Hat explicitly recommends NOT changing `maxUnavailable` for control plane MCPs. Masters always roll one at a time — this is by design and cannot be sped up.
+
+### Correct Post-Install Procedure
+
+```bash
+# Step 1: Apply Let's Encrypt ingress cert (fast, workers only)
+./hack/configure-letsencrypt-certs.sh
+# → Answer 'N' to API cert prompt
+
+# Step 2: Wait for all operators green
+oc get co | grep -v "True.*False.*False" | grep -v NAME
+
+# Step 3: Apply MachineConfigs (pause MCP first!)
+oc patch mcp/master --patch '{"spec":{"paused":true}}' --type=merge
+oc apply -f ... # all MachineConfigs at once, get them right before unpausing
+oc patch mcp/master --patch '{"spec":{"paused":false}}' --type=merge
+oc get mcp master -w
+
+# Step 4: Wait for MCP rollout to complete
+# Step 5: THEN apply API server cert (if desired — budget 45-90 min)
+INSTALL_API_CERT=y ./hack/configure-letsencrypt-certs.sh
+```
+
+### References
+- [OCP 4.18 MachineConfig Overview](https://docs.openshift.com/container-platform/4.18/machine_configuration/index.html)
+- [OCP 5.0 Configuring Certificates](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/security_and_compliance/configuring-certificates)
+- [OCP 4.11 Understanding Update Duration](https://docs.openshift.com/container-platform/4.11/updating/understanding-openshift-update-duration.html)
+
+## Lessons Learned — API Cert Rotation Cascade (OCP 5.0, IBM Cloud KVM, 2026-11-26)
+
+### The API Server Cert Change Triggered a Multi-Hour Cascade
+
+Applying `oc patch apiserver cluster` (Let's Encrypt cert) while a MachineConfig rollout was
+already running caused a chain reaction that took 4+ hours to fully recover from:
+
+| Component | Impact | Why |
+|---|---|---|
+| kube-apiserver | 1-2hr rolling update on all 3 control plane nodes | Adding API cert = new revision on every node |
+| Workers (5/6) | Went NotReady | ovnkube-controller lost API connection, CNI files wiped |
+| oauth pods | Stuck Pending during each cordon | Anti-affinity limits 1 pod/master — no room when node cordoned |
+| console-operator | 22 CrashLoopBackOff restarts | 1s liveness probe timed out under API load |
+| packageserver | 30+ restarts | Same 1s probe timeout |
+| catalog-operator | 29 restarts | Same 1s probe timeout |
+| redhat-operators catalog | 14 restarts + OOMKilled | **30Mi memory limit** — insufficient under restart storm load |
+| OperatorHub / GitOps install | Blocked for hours | Catalog OOMKilling → subscription `ErrorPreventedResolution` |
+
+### Root Cause Chain
+
+```
+API cert patch
+  → kube-apiserver rolling update (3 nodes × 20-30 min = 60-90 min)
+  → API latency spikes during each static pod replacement
+  → 1s liveness probes on OLM components fail → mass restarts
+  → catalog-operator restarts → gRPC ListBundles calls time out
+  → redhat-operators catalog pod gets OOMKilled (only 30Mi limit)
+  → subscription ErrorPreventedResolution
+  → GitOps operator never installs
+```
+
+### Fixes Applied
+
+```bash
+# 1. Increase OLM component liveness probe timeouts (1s → 5s)
+oc patch deployment packageserver -n openshift-operator-lifecycle-manager \
+  --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/timeoutSeconds","value":5}]'
+oc patch deployment catalog-operator -n openshift-operator-lifecycle-manager \
+  --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/timeoutSeconds","value":5},
+                  {"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/timeoutSeconds","value":5}]'
+oc patch deployment package-server-manager -n openshift-operator-lifecycle-manager \
+  --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/timeoutSeconds","value":5},
+                  {"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/timeoutSeconds","value":5}]'
+
+# 2. Increase catalog source memory targets (30Mi is too low under load)
+oc patch catalogsource redhat-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"200Mi"}}}'
+oc patch catalogsource certified-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"100Mi"}}}'
+oc patch catalogsource community-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"100Mi"}}}'
+```
+
+### Prevention
+
+**Apply these proactively after any new cluster install, before doing anything else:**
+
+```bash
+# Increase OLM probe timeouts cluster-wide (run once after install)
+for dep in packageserver catalog-operator package-server-manager; do
+  oc patch deployment $dep -n openshift-operator-lifecycle-manager \
+    --type=json -p='[
+      {"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/timeoutSeconds","value":5},
+      {"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/timeoutSeconds","value":5}
+    ]' 2>/dev/null || true
+done
+
+# Increase catalog memory targets (run once after install)
+oc patch catalogsource redhat-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"200Mi"}}}'
+oc patch catalogsource certified-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"100Mi"}}}'
+oc patch catalogsource community-operators -n openshift-marketplace \
+  --type=merge -p='{"spec":{"grpcPodConfig":{"memoryTarget":"100Mi"}}}'
+```
+
+**And never apply the API server cert when other rollouts are in progress:**
+```bash
+# Check before patching API cert
+oc get co | grep -v "True.*False.*False"   # must be empty
+oc get mcp                                  # must show UPDATED=True, UPDATING=False
+# Only then apply the cert change
+```
+
+### References
+- OCP 5.0 default catalog memory limits are too low for production use under load
+- OLM liveness probe 1s timeout is too aggressive on clusters under API server rollout stress
+- Both are known field issues; file Bugzilla if encountered
