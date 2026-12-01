@@ -365,6 +365,7 @@ sudo dd if=~/generated_assets/<cluster-name>/agent.x86_64.iso \
 PXE delivery requires extracting the kernel and initrd from the ISO and configuring a PXE server. This is most useful for s390x (which cannot boot ISO) or large-scale deployments.
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Extract PXE assets from the ISO
 ./bin/openshift-install agent create pxe-files \
   --dir ~/generated_assets/<cluster-name>
@@ -382,6 +383,7 @@ Refer to [Red Hat's PXE boot documentation](https://docs.openshift.com/container
 Once all nodes are booted from the ISO, monitor installation progress from the deployment host.
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Monitor bootstrap completion (control plane ready)
 ./bin/openshift-install agent wait-for bootstrap-complete \
   --dir ~/generated_assets/<cluster-name>/ \

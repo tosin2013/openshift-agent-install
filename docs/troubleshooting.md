@@ -283,6 +283,7 @@ ipmitool -I lanplus -H <bmc-ip> -U <user> -P "${BMC_PASSWORD}" sol activate
 After booting from the ISO, nodes should register with the agent discovery service within 10 minutes.
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Watch bootstrap-complete for discovery progress
 ./bin/openshift-install agent wait-for bootstrap-complete \
   --dir ~/generated_assets/<cluster-name>/ --log-level=debug 2>&1 | grep -i "host\|discovered\|registered"

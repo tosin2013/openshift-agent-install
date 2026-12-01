@@ -45,7 +45,7 @@ This repository provides automated deployment tooling for OpenShift clusters usi
 
 **llm.txt** - Read this file for comprehensive deployment information:
 - Complete deployment workflow (7 phases)
-- All 24+ scripts documented with usage, arguments, examples
+- Scripts documented with usage, arguments, examples (note: llm.txt may not cover the most recently added scripts — see `hack/` for the full set)
 - Configuration reference (cluster.yml, nodes.yml)
 - Troubleshooting guide
 - Quick start commands
@@ -65,6 +65,8 @@ This repository provides automated deployment tooling for OpenShift clusters usi
 - `docs/` - Detailed guides and ADRs
 - `docs/vyos-manual-configuration.md` - **VyOS router manual configuration guide**
 - `examples/` - Reference cluster configurations
+- `hack/harden-olm.sh` - **Post-install**: OLM memory and liveness probe hardening (run after install, before cert changes)
+- `hack/validate-kvm-deployment.sh` - **Post-install**: KVM cluster health validation (run after `wait-for install-complete`)
 
 ## Repository Structure
 
@@ -83,7 +85,9 @@ openshift-agent-install/
 │   ├── deploy-on-kvm.sh       # Deploy to KVM/libvirt
 │   ├── destroy-on-kvm.sh      # Cleanup/destroy cluster
 │   ├── setup-dnsmasq.sh       # Install dnsmasq DNS server
-│   └── configure-dnsmasq-entries.sh  # Manage DNS entries
+│   ├── configure-dnsmasq-entries.sh  # Manage DNS entries
+│   ├── harden-olm.sh          # Post-install: OLM hardening (memory + probes)
+│   └── validate-kvm-deployment.sh  # Post-install: KVM cluster health check
 ├── playbooks/                 # Ansible automation
 │   └── create-manifests.yml   # Template ABI manifests
 ├── examples/                  # Reference cluster configurations (tracked in git)
@@ -193,10 +197,21 @@ sudo ./hack/configure-dnsmasq-entries.sh add examples/sno-4.20-standard/cluster.
 
 ### 5. Monitor Installation
 ```bash
+# bin/ is created by ./download-openshift-cli.sh — run that first if the binary is missing
 ./bin/openshift-install agent wait-for install-complete --dir ~/generated_assets/sno-4-20/
 ```
 
-### 6. Cleanup
+### 6. Post-Install Hardening (KVM)
+```bash
+# Health check (run after install-complete)
+export KUBECONFIG=~/generated_assets/${CLUSTER_NAME}/auth/kubeconfig
+./hack/validate-kvm-deployment.sh
+
+# OLM hardening (recommended before any cert changes or operator installs)
+./hack/harden-olm.sh
+```
+
+### 7. Cleanup
 ```bash
 ./hack/destroy-on-kvm.sh examples/sno-4.20-standard/nodes.yml
 ```
@@ -209,7 +224,7 @@ sudo ./hack/configure-dnsmasq-entries.sh add examples/sno-4.20-standard/cluster.
 → Reference llm.txt "Quick Start" section and "Deployment Steps (Ordered Workflow)"
 
 **"What scripts are available?"**
-→ Reference llm.txt "Scripts Reference" section (24 scripts, alphabetically sorted)
+→ Reference llm.txt "Scripts Reference" section and `hack/` directory (llm.txt may not cover the most recently added scripts)
 
 **"How do I configure DNS?"**
 → Reference llm.txt sections on setup-dnsmasq.sh and configure-dnsmasq-entries.sh

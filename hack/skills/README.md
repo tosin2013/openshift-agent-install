@@ -105,7 +105,13 @@ Type: `deploy on KVM`
 The assistant runs DNS setup, ISO generation, VM creation, and monitors the
 installation to completion (bootstrap ~10 min, full install ~40 min for SNO).
 
-**Step 5 — Clean up** (when done):
+**Step 5 — Post-install hardening** (KVM clusters):
+
+After `install-complete`, run:
+- `./hack/validate-kvm-deployment.sh` — health check for KVM-specific settings
+- `./hack/harden-olm.sh` — proactively raises OLM memory limits and liveness probe timeouts before any cert changes or operator installs
+
+**Step 6 — Clean up** (when done):
 
 Type: `destroy cluster`
 

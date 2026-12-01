@@ -21,7 +21,7 @@ For full step-by-step usage instructions, see [hack/skills/README.md](hack/skill
 |-------|-------------|-------------|
 | `bootstrap-environment` | Install packages, configure KVM/libvirt, set up dnsmasq on a fresh RHEL host | `e2e-tests/bootstrap_env.sh`, `e2e-tests/validate_env.sh` |
 | `create-cluster-config` | Author cluster.yml and nodes.yml for SNO, 3-node compact, or HA deployments | `hack/validate-kvm-examples.sh`, `hack/validate-baremetal-env.sh` |
-| `deploy-cluster-kvm` | Full lifecycle KVM deployment: DNS setup, ISO generation, VM creation, install monitoring (7 phases) | `hack/deploy-connected-full.sh`, `hack/deploy-ha-full.sh` |
+| `deploy-cluster-kvm` | Full lifecycle KVM deployment: DNS setup, ISO generation, VM creation, install monitoring, post-install hardening | `hack/deploy-connected-full.sh`, `hack/deploy-ha-full.sh`, `hack/harden-olm.sh`, `hack/validate-kvm-deployment.sh` |
 | `deploy-cluster-baremetal` | Deliver agent ISO to physical servers via Redfish virtual media or IPMI | `hack/deploy-iso-baremetal.sh`, `hack/validate-baremetal-env.sh` |
 | `destroy-cluster` | Tear down KVM VMs, disk images, DNS entries, and generated assets | `hack/destroy-on-kvm.sh`, `e2e-tests/delete_e2e.sh` |
 
@@ -57,6 +57,8 @@ create-cluster-config
 validate-and-compare-manifests (optional pre-deploy version check)
         ↓
 deploy-cluster-kvm  or  deploy-cluster-baremetal
+        ↓
+validate-kvm-deployment.sh + harden-olm.sh (KVM post-install — Phase 6.75)
         ↓
 configure-external-access (optional)
         ↓
@@ -133,7 +135,7 @@ The Red Hat AI Skills Catalog is not publicly downloadable from GitHub. To acces
 1. Visit https://catalog.redhat.com/en/ai/skills
 2. Contact your Red Hat account team
 
-A public contribution pathway is listed as "coming soon" as of late 2025.
+A public contribution pathway has not yet launched as of late 2026.
 
 ---
 

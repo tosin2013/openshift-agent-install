@@ -63,6 +63,8 @@ jobs:
           - '4.19'
           - '4.20'
           - '4.21'
+          - '4.22'
+          - '5.0'
         example: ${{ fromJson(needs.detect-examples.outputs.examples) }}
 
     steps:
@@ -150,6 +152,12 @@ jobs:
           - base: '4.20'
             target: '4.21'
             critical: true  # Critical boundary (OpenShiftSDN removal)
+          - base: '4.21'
+            target: '4.22'
+            critical: false
+          - base: '4.22'
+            target: '5.0'
+            critical: true  # Critical boundary (RHCOS 10, openshift-v5 mirror)
 
     steps:
       - uses: actions/checkout@v6

@@ -324,6 +324,7 @@ sudo ./hack/configure-dnsmasq-entries.sh add examples/sno-4.20-standard/cluster.
 ./hack/deploy-on-kvm.sh examples/sno-4.20-standard/nodes.yml --redfish
 
 # 5. Monitor installation
+# (bin/ is populated by ./download-openshift-cli.sh — run that first if missing)
 ./bin/openshift-install agent wait-for install-complete \
   --dir ~/generated_assets/sno-4-20/
 ```
@@ -722,6 +723,7 @@ curl -sk -u "root:${BMC_PASSWORD}" -X POST \
 ### Step 5: Monitor Installation
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Same monitoring commands as KVM — no watch-and-reboot-kvm-vms.sh needed on bare metal
 ./bin/openshift-install agent wait-for bootstrap-complete \
   --dir ~/generated_assets/<cluster-name>/

@@ -319,6 +319,7 @@ Then in Prism Central:
 4. **Monitor** installation:
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 ./bin/openshift-install agent wait-for install-complete \
   --dir ~/generated_assets/nutanix-sno/ --log-level=info
 ```

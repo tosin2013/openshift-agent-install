@@ -154,7 +154,7 @@ Caches the downloaded CLI in `~/.cache/ocp-cli/<version>/` for reuse.
 sudo systemctl status libvirtd
 virsh --version
 
-# Check CLI tools
+# Check CLI tools (bin/ populated by ./download-openshift-cli.sh)
 ./bin/openshift-install version
 oc version --client
 

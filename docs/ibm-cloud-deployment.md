@@ -101,7 +101,7 @@ vim site-config/my-cluster/cluster.yml
 ./hack/create-iso.sh my-cluster
 ./hack/deploy-on-kvm.sh site-config/my-cluster/nodes.yml --redfish
 
-# Monitor installation
+# Monitor installation (bin/ populated by ./download-openshift-cli.sh)
 export KUBECONFIG=~/generated_assets/<cluster-name>/auth/kubeconfig
 ./bin/openshift-install agent wait-for install-complete --dir ~/generated_assets/<cluster-name>
 ```

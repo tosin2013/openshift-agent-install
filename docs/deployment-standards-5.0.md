@@ -125,7 +125,7 @@ Before deploying OCP 5.0:
 
 - [ ] `ocp_version: "5.0"` set in cluster.yml (quoted string)
 - [ ] `network_type: OVNKubernetes` (mandatory)
-- [ ] openshift-install binary is 5.0.x (`./bin/openshift-install version`)
+- [ ] openshift-install binary is 5.0.x (`./bin/openshift-install version` — `bin/` populated by `./download-openshift-cli.sh`)
 - [ ] Host CPU meets x86-64-v3 requirement (`lscpu | grep "Model name"`)
 - [ ] Pull secret valid for registry.redhat.io
 - [ ] Platform type set correctly (baremetal/vsphere/none/nutanix)

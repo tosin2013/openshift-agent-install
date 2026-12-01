@@ -449,6 +449,7 @@ sudo dd if=~/generated_assets/${CLUSTER_NAME}/agent.x86_64.iso \
 ### Verify nodes are booting
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Watch agent discovery in real-time (Redfish / IPMI only)
 # Within 5-10 minutes nodes should appear in the agent console
 ./bin/openshift-install agent wait-for bootstrap-complete \
@@ -466,6 +467,7 @@ If nodes do not appear after 15 minutes:
 ## Phase 7 — Monitor Installation
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Phase 1: Bootstrap control plane (first ~30 minutes)
 ./bin/openshift-install agent wait-for bootstrap-complete \
     --dir ~/generated_assets/${CLUSTER_NAME}/ \

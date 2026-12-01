@@ -55,7 +55,7 @@ As specified in README.md:
 - Red Hat OpenShift Pull Secret
 
 For documentation work:
-- Ruby 3.2+ and Bundler (see docs/README.md)
+- Ruby 3.2+ and Bundler (run `scripts/install-jekyll.sh`)
 
 ## Making Changes
 
@@ -78,7 +78,7 @@ For documentation work:
    ```bash
    # Run end-to-end tests
    cd e2e-tests
-   ./run-tests.sh
+   ./run_e2e.sh
 
    # Test specific playbooks
    cd playbooks

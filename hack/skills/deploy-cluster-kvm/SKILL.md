@@ -186,6 +186,8 @@ This runs in the background and auto-restarts any cluster VM that shuts off.
 #### Phase 5: Monitor Installation
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
+
 # Wait for bootstrap (5-15 min)
 ./bin/openshift-install agent wait-for bootstrap-complete \
   --dir ~/generated_assets/<cluster-name>/
@@ -265,7 +267,8 @@ Deployment is successful when:
 - **Before this skill**: `bootstrap-environment` and `create-cluster-config` must be complete; `validate_env.sh` must pass
 - **If DNS fails**: Use `troubleshoot-dns` — DNS verification is a hard gate before proceeding to VM deployment
 - **For VLAN networking**: `deploy-vyos-router` must be complete if using the 192.168.50.x VLAN network
-- **Post-install**: Optionally run `configure-external-access` to expose the cluster publicly
+- **Post-install**: Run `./hack/validate-kvm-deployment.sh` for a KVM-specific health check, then `./hack/harden-olm.sh` to proactively harden OLM memory limits and liveness probes before any cert changes or operator installs
+- **Post-install external**: Optionally run `configure-external-access` to expose the cluster publicly
 - **Teardown**: Use `destroy-cluster` to remove VMs, disks, and DNS entries
 
 ## Cleanup
@@ -288,6 +291,8 @@ This removes VMs, disks, and DNS entries.
 - `hack/destroy-on-kvm.sh` - Cluster teardown
 - `hack/configure-dnsmasq-entries.sh` - DNS entry management
 - `hack/verify-dns-resolution.sh` - DNS verification
+- `hack/validate-kvm-deployment.sh` - Post-install KVM health check
+- `hack/harden-olm.sh` - Post-install OLM memory/probe hardening
 - `e2e-tests/validate_env.sh` - Environment validation
 
 ## Lessons Learned (IBM Cloud KVM / OCP 5.0 CNV — 2026-11-25)

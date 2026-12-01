@@ -133,6 +133,7 @@ Verify BMC reachability without deploying:
 Bare metal nodes do NOT need the `watch-and-reboot-kvm-vms.sh` script (physical servers handle reboots natively).
 
 ```bash
+# bin/ is populated by ./download-openshift-cli.sh — run that first if the binary is missing
 # Wait for bootstrap (15-30 min typical for bare metal)
 ./bin/openshift-install agent wait-for bootstrap-complete \
     --dir ~/generated_assets/<cluster-name>/

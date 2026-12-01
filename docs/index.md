@@ -43,7 +43,7 @@ This documentation follows the [Diataxis framework](https://diataxis.fr/). Choos
 # 3. Deploy (KVM)
 ./hack/deploy-connected-full.sh examples/<cluster-config-name>
 
-# 4. Monitor installation
+# 4. Monitor installation (bin/ populated by ./download-openshift-cli.sh)
 ./bin/openshift-install agent wait-for install-complete \
   --dir ~/generated_assets/<cluster-name>/
 ```

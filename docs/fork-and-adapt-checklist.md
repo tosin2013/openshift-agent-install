@@ -389,7 +389,7 @@ Create `docs/organization-deployment.md` in your fork:
 1. Ensure DNS records exist (see site-config/<cluster>/cluster.yml)
 2. Run: export SITE_CONFIG_DIR=site-config && ./hack/create-iso.sh <cluster>
 3. Deliver ISO via virtual media (see Bare Metal Production Guide)
-4. Monitor: ./bin/openshift-install agent wait-for install-complete --dir ~/generated_assets/<cluster>/
+4. Monitor: `./bin/openshift-install agent wait-for install-complete --dir ~/generated_assets/<cluster>/` (bin/ populated by `./download-openshift-cli.sh`)
 
 ## Credentials Location
 - Pull secret: ~/ocp-pull-secret.json

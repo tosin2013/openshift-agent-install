@@ -699,6 +699,31 @@ export KUBECONFIG=~/generated_assets/sno-4-20/auth/kubeconfig
 
 ---
 
+### Phase 6.75: Post-Install Hardening (KVM Clusters)
+
+**Purpose**: Validate cluster health and apply KVM-specific hardening before any further operations (cert changes, operator installs, MachineConfig rollouts)
+
+**When to run**: Immediately after `wait-for install-complete` on KVM deployments
+
+**Step 1 — Health validation**:
+```bash
+export KUBECONFIG=~/generated_assets/${CLUSTER_NAME}/auth/kubeconfig
+./hack/validate-kvm-deployment.sh --ssh-key ~/generated_assets/${CLUSTER_NAME}/ssh_key
+```
+
+Exit code 0 = all checks passed. Exit code 2 = failures found — resolve before proceeding.
+
+**Step 2 — OLM hardening**:
+```bash
+./hack/harden-olm.sh
+```
+
+Raises OLM probe timeouts and catalog memory limits before cert rotation or operator installs trigger cascade failures. Safe to re-run (idempotent).
+
+**Note**: Phase 6.75 is optional for bare metal deployments (etcd read-ahead tuning is not needed on physical SSDs/NVMe; OLM hardening is still recommended if using OCP 5.0).
+
+---
+
 ### Phase 7: Cleanup (Destruction)
 
 **Purpose**: Remove cluster and clean up resources
@@ -1796,6 +1821,48 @@ echo $FREEIPA_ADMIN_PASSWORD
 
 ---
 
+### harden-olm.sh
+
+**Location**: `/home/vpcuser/openshift-agent-install/hack/harden-olm.sh`
+
+**Description**: Proactively hardens OLM after cluster install. Raises catalog-operator and packageserver liveness/readiness probe timeouts from 1s to 5s, and increases CatalogSource memory targets (redhat-operators: 200Mi, certified/community: 100Mi). Prevents a cascade failure where cert rotation or API server disruption triggers OLM restart storms, catalog OOMKills, and OperatorHub breakage.
+
+**Usage**:
+```bash
+export KUBECONFIG=~/generated_assets/<cluster>/auth/kubeconfig
+./hack/harden-olm.sh
+```
+
+**Arguments**: None
+
+**Environment Variables**:
+- `KUBECONFIG` - Path to cluster kubeconfig (required)
+
+**Dependencies**:
+- `oc` CLI with cluster admin access
+- Running cluster
+
+**Workflow Phase**: Phase 6.75 (Post-Install Hardening — KVM)
+
+**Actions**:
+1. Patches OLM deployment liveness/readiness probe timeouts: 1s → 5s (catalog-operator, packageserver, package-server-manager)
+2. Patches CatalogSource memory targets (redhat-operators: 200Mi; certified/community: 100Mi)
+3. Waits for OLM rollout to stabilize
+4. Prints verification summary
+
+**Known Limitation (OCP 5.0)**: The catalog source memory targets are hardcoded in the marketplace-operator image and managed by its `/defaults` directory. Patching the CatalogSource objects is a workaround — marketplace-operator may revert them. File as Bugzilla against marketplace-operator if it reverts. Check if fixed before deploying OCP 5.1+.
+
+**Example**:
+```bash
+# After install-complete
+export KUBECONFIG=~/generated_assets/my-cluster/auth/kubeconfig
+./hack/harden-olm.sh
+
+# Safe to re-run — uses patch merge so idempotent
+```
+
+---
+
 ### install-jekyll.sh
 
 **Location**: `/home/vpcuser/openshift-agent-install/scripts/install-jekyll.sh`
@@ -2177,6 +2244,64 @@ Used in `.github/workflows/version-validation.yml` to:
 - Validate PRs that modify templates
 - Create issues for deployment standards violations
 - Ensure manifest compatibility across OpenShift versions
+
+---
+
+### validate-kvm-deployment.sh
+
+**Location**: `/home/vpcuser/openshift-agent-install/hack/validate-kvm-deployment.sh`
+
+**Description**: Post-install health validation for KVM deployments. Checks cluster access, node readiness, cluster operator health, etcd availability, KVM-specific etcd read-ahead tuning, and OLM hardening state. Run immediately after `wait-for install-complete`.
+
+**Usage**:
+```bash
+export KUBECONFIG=~/generated_assets/<cluster>/auth/kubeconfig
+./hack/validate-kvm-deployment.sh
+./hack/validate-kvm-deployment.sh --ssh-key ~/generated_assets/<cluster>/ssh_key
+./hack/validate-kvm-deployment.sh --control-plane-ips "192.168.50.21 192.168.50.22 192.168.50.23"
+```
+
+**Arguments**:
+- `--ssh-key <path>` - SSH private key for control plane node access (auto-detected from `~/generated_assets/` if omitted)
+- `--control-plane-ips "<ip1> <ip2> <ip3>"` - Space-separated control plane IPs (auto-detected via `oc get nodes` if omitted)
+
+**Environment Variables**:
+- `KUBECONFIG` - Path to cluster kubeconfig (required)
+- `SSH_KEY` - SSH key path (alternative to `--ssh-key`)
+- `CONTROL_PLANE_IPS` - Control plane IPs (alternative to `--control-plane-ips`)
+
+**Dependencies**:
+- `oc` CLI with cluster admin access
+- SSH access to control plane nodes (for etcd tuning checks)
+
+**Exit Codes**:
+- `0` - All checks passed
+- `1` - Warnings only (no failures)
+- `2` - One or more failures found
+
+**Workflow Phase**: Phase 6.75 (Post-Install Hardening — KVM)
+
+**Checks performed**:
+1. Cluster access (KUBECONFIG valid, `oc whoami` succeeds)
+2. Node health (all nodes Ready)
+3. Cluster operators (all Available=True, none Degraded)
+4. etcd operator Available
+5. KVM-specific: etcd read-ahead (`/sys/block/vda/queue/read_ahead_kb`) = 0 on each control plane
+6. KVM-specific: udev rule `99-etcd-disk-tuning.rules` present on each control plane
+7. MachineConfig `98-etcd-disk-tuning-master` exists
+8. OLM hardening: catalog-operator and packageserver liveness probe = 5s
+
+**Example**:
+```bash
+# Basic health check after install
+export KUBECONFIG=~/generated_assets/my-cluster/auth/kubeconfig
+./hack/validate-kvm-deployment.sh
+
+# Full check with SSH access to verify etcd tuning
+./hack/validate-kvm-deployment.sh \
+  --ssh-key ~/generated_assets/my-cluster/ssh_key \
+  --control-plane-ips "192.168.50.21 192.168.50.22 192.168.50.23"
+```
 
 ---
 

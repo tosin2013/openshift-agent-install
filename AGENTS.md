@@ -9,7 +9,7 @@ procedures (those live in `hack/skills/`) but rather universal guardrails.
 - **Repository**: openshift-agent-install
 - **Purpose**: Automated OpenShift cluster deployments using the Agent-Based Installer
 - **Platforms**: KVM/libvirt (development), bare metal (production), vSphere, Nutanix
-- **Supported OpenShift**: 4.19+ (tested with 4.20, 4.21, 4.22)
+- **Supported OpenShift**: 4.19+ (tested with 4.19, 4.20, 4.21, 4.22, 5.0)
 
 ## Script Conventions
 
@@ -109,6 +109,24 @@ Critical version-specific rules enforced in templates and validation:
 - Do NOT remove existing error handling without replacement
 - Do NOT skip DNS verification before VM deployment (it is a hard requirement)
 
+## Approval-Gated Boundaries
+
+The following operations create infrastructure, modify shared systems, or destroy assets. Confirm with the user before executing any of these — do not auto-run them. The skill listed carries the approval stop and any validation gate that must pass first.
+
+| Operation | Script / Command | Skill with stop |
+|-----------|-----------------|-----------------|
+| Create KVM VMs | `hack/deploy-on-kvm.sh`, `hack/deploy-connected-full.sh`, `hack/deploy-ha-full.sh` | `deploy-cluster-kvm` |
+| Destroy VMs, disks, DNS entries, generated assets | `hack/destroy-on-kvm.sh`, `e2e-tests/delete_e2e.sh` | `destroy-cluster` |
+| Create VyOS VM (pauses for mandatory manual Cockpit step) | `hack/vyos-router.sh` | `deploy-vyos-router` |
+| Modify system DNS (dnsmasq) | `sudo hack/setup-dnsmasq.sh`, `sudo hack/configure-dnsmasq-entries.sh add/remove` | `troubleshoot-dns`, `deploy-cluster-kvm` |
+| Trigger physical server boot via Redfish / IPMI | `hack/deploy-iso-baremetal.sh` | `deploy-cluster-baremetal` |
+| Modify external DNS (Route53) | `hack/configure-route53-dns.sh` | `configure-external-access` |
+| Provision Let's Encrypt TLS certificates (external service) | `hack/configure-letsencrypt-certs.sh` | `configure-external-access` |
+| Apply BareMetalHost manifests to RHACM hub | output of `hack/generate_bmc_acm_hosts.py` applied by user | `generate-acm-hosts` |
+| Build and push Execution Environment image | `.github/workflows/build-ee.yml` (CI only, on `main` push or semantic version tag) | — CI-managed |
+
+Do not read secrets from files (pull secrets, BMC passwords, AWS keys). Do not commit credentials to git.
+
 ## Skills System
 
 Task-specific procedures are documented as skills in `hack/skills/<name>/SKILL.md`.
@@ -181,3 +199,21 @@ When executing a skill procedure and you encounter new information, update the s
 → Add it to the Prerequisites section of the skill
 
 Only add entries that would have saved time. Skills improve through real use.
+
+## Known Drift
+
+Items the Stage 1 inventory flagged. These are cautions, not corrections — fix at the authoritative source listed, not in this file.
+
+1. **AGENTS.md version list** — Fixed in this file (was "4.20–4.22"; OCP 5.0 examples exist in `examples/ha-5.0-standard/` and `examples/sno-5.0-standard/`; skill `compatibility` fields already stated "4.15-4.22 and 5.x").
+
+2. **CONTRIBUTING.md path drift** — Fixed: `run-tests.sh` → `run_e2e.sh`; `docs/README.md` reference replaced with `scripts/install-jekyll.sh`.
+
+3. **CI matrix gap** — Fixed: `version-validation.yml` now includes `'4.22'` and `'5.0'`; comparison pairs extended to cover the 4.22→5.0 boundary (marked critical: RHCOS 10 + openshift-v5 mirror).
+
+4. **Post-install scripts undocumented** — Fixed: `hack/harden-olm.sh` and `hack/validate-kvm-deployment.sh` now documented in `CLAUDE.md`, the `deploy-cluster-kvm` skill, and `llm.txt` (Phase 6.75 + individual script entries).
+
+5. **CLAUDE.md `bin/` reference** — Fixed: added inline comment "run `download-openshift-cli.sh` first if binary is missing".
+
+6. **CLAUDE.md script count** — Fixed: removed the specific "24 scripts" claim; replaced with a note that llm.txt may not cover recently added scripts.
+
+7. **Governance files absent** — `LICENSE`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` are absent from the repository root. `CONTRIBUTING.md` references "OpenShift community code of conduct" but no local copy exists. **Requires maintainer decision** — not corrected here.
