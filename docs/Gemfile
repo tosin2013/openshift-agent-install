@@ -1,9 +1,9 @@
 source "https://rubygems.org"
 
 # Use the same version of Jekyll as GitHub Pages
-gem "jekyll", "~> 3.9.3"
+gem "jekyll", "~> 3.10"
 gem "webrick", "~> 1.8"
-gem "github-pages", "~> 228"
+gem "github-pages", "~> 233"
 
 # Required by Just the Docs theme
 gem "rake"
